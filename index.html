@@ -1576,7 +1576,7 @@
     });
     render();
   </script>
-  <!-- Drop-in Homepage Hero Photo Editor for Admin → Banner & Settings -->
+  <!-- Paste right before </body> (leaves existing code & data untouched) -->
 <script>
 (function () {
   var HERO_KEY = 'trendcraft_hero_photo_override';
@@ -1695,7 +1695,7 @@
     header.innerHTML =
       '<div>' +
         '<h2 style="font-size:18px;font-weight:600;color:#18181b;margin:0;">Homepage Hero Photo</h2>' +
-        '<p style="font-size:13px;color:#71717a;margin:3px 0 0;">Change the main website banner photo above the Free Shipping strip.</p>' +
+        '<p style="font-size:13px;color:#71717a;margin:3px 0 0;">Change the main website photo above the Free Shipping strip.</p>' +
       '</div>';
 
     var resetBtn = document.createElement('button');
@@ -1782,17 +1782,24 @@
       status.style.color = ok ? '#065f46' : '#b91c1c';
     }
 
+    // Automatically compress & save when a photo is picked from the device
     fileInput.addEventListener('change', function () {
       var file = fileInput.files && fileInput.files[0];
       fileInput.value = '';
       if (!file) return;
-      showStatus('Optimizing photo…', true);
+      showStatus('Optimizing & saving photo…', true);
       compressHero(file, function (dataUrl) {
         draftUrl = dataUrl;
         urlInput.value = '';
         urlInput.placeholder = 'Uploaded photo attached — paste a link to replace it';
         setPreview(dataUrl);
-        showStatus('Photo ready (' + Math.round((dataUrl.length * 0.75) / 1024) + ' KB). Click "Save Hero Photo".', true);
+        try {
+          localStorage.setItem(HERO_KEY, dataUrl);
+          resetBtn.style.display = 'inline-block';
+          showStatus('Hero photo saved (' + Math.round((dataUrl.length * 0.75) / 1024) + ' KB) and live on your homepage.', true);
+        } catch (e) {
+          showStatus('Storage is full — please try a smaller photo or paste a link.', false);
+        }
       }, function (errMsg) {
         showStatus(errMsg, false);
       });
@@ -1808,7 +1815,7 @@
     saveBtn.addEventListener('click', function () {
       var finalUrl = draftUrl || normalizeUrl(urlInput.value);
       if (!finalUrl) {
-        showStatus('Please upload a photo or paste a valid HTTPS/Google Drive link.', false);
+        showStatus('Upload a photo or paste a valid HTTPS/Google Drive link.', false);
         return;
       }
       if (finalUrl.indexOf('data:image/') !== 0 && !/^https?:\/\//i.test(finalUrl)) {
@@ -1818,9 +1825,9 @@
       try {
         localStorage.setItem(HERO_KEY, finalUrl);
         resetBtn.style.display = 'inline-block';
-        showStatus('Hero photo saved! Return to the storefront to see it live.', true);
+        showStatus('Hero photo saved and live on your homepage.', true);
       } catch (e) {
-        showStatus('Storage is full — please try a smaller photo or use a link.', false);
+        showStatus('Storage is full — please try a smaller photo or paste a link.', false);
       }
     });
 
@@ -1845,11 +1852,9 @@
   }
 
   function syncAll() {
-    // Remove any floating homepage button from earlier snippets
     var oldFloaters = document.querySelectorAll('.tc-hero-uploader');
     for (var i = 0; i < oldFloaters.length; i++) oldFloaters[i].remove();
 
-    // Apply saved photo to the main website hero banner
     var saved = getSavedHero();
     var heroImg = findWebsiteHeroImg();
     if (heroImg && saved && heroImg.getAttribute('src') !== saved) {
@@ -1859,7 +1864,6 @@
       heroImg.style.transform = 'none';
     }
 
-    // Add Homepage Hero Photo section inside Admin → Banner & Settings
     var settingsForm = findBannerSettingsForm();
     if (settingsForm) injectSettingsCard(settingsForm);
   }
@@ -1867,6 +1871,6 @@
   syncAll();
   new MutationObserver(syncAll).observe(document.body, { childList: true, subtree: true });
 })();
-      </script>
+</script>
 </body>
 </html>
