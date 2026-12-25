@@ -1578,3 +1578,103 @@
   </script>
 </body>
 </html>
+<!-- Drop-in Hero Photo Uploader (safe with existing code & data) -->
+<script>
+(function () {
+  var HERO_KEY = 'trendcraft_hero_photo_override';
+
+  function getSavedHero() {
+    try { return localStorage.getItem(HERO_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function compressHero(file, cb) {
+    if (!file || !file.type.startsWith('image/')) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var steps = [{ d: 1200, q: 0.82 }, { d: 900, q: 0.72 }, { d: 640, q: 0.58 }];
+        for (var i = 0; i < steps.length; i++) {
+          var scale = Math.min(1, steps[i].d / Math.max(img.width, img.height));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          var ctx = c.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          var out = c.toDataURL('image/jpeg', steps[i].q);
+          if (out.length <= 320000 || i === steps.length - 1) return cb(out);
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function applyHeroUploader() {
+    var heroImg = document.querySelector('#hero-img, .hero-media img, .hero img, main section img');
+    if (!heroImg) return;
+
+    var saved = getSavedHero();
+    if (saved && heroImg.getAttribute('src') !== saved) {
+      heroImg.setAttribute('src', saved);
+      heroImg.style.objectFit = 'cover';
+      heroImg.style.objectPosition = 'center';
+      heroImg.style.transform = 'none';
+    }
+
+    var box = heroImg.parentElement;
+    if (!box || box.querySelector('.tc-hero-uploader')) return;
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'tc-hero-uploader';
+    wrap.style.cssText = 'position:absolute;right:14px;bottom:14px;display:flex;gap:8px;z-index:20;';
+
+    var label = document.createElement('label');
+    label.textContent = 'Change Hero Photo';
+    label.style.cssText = 'padding:8px 14px;font-size:12px;font-weight:600;background:#18181b;color:#fff;border-radius:8px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.18);font-family:inherit;';
+
+    var fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.style.display = 'none';
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      compressHero(file, function (dataUrl) {
+        try {
+          localStorage.setItem(HERO_KEY, dataUrl);
+          heroImg.setAttribute('src', dataUrl);
+          heroImg.style.objectFit = 'cover';
+          heroImg.style.objectPosition = 'center';
+          heroImg.style.transform = 'none';
+          resetBtn.style.display = 'inline-block';
+        } catch (err) {
+          label.textContent = 'Photo too large — try smaller';
+          setTimeout(function () { label.textContent = 'Change Hero Photo'; }, 2500);
+        }
+      });
+    });
+    label.appendChild(fileInput);
+
+    var resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.textContent = 'Reset';
+    resetBtn.style.cssText = 'padding:8px 12px;font-size:12px;font-weight:600;background:#fff;color:#18181b;border:1px solid #d4d4d8;border-radius:8px;cursor:pointer;font-family:inherit;display:' + (saved ? 'inline-block' : 'none') + ';';
+    resetBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(HERO_KEY); } catch (e) {}
+      location.reload();
+    });
+
+    wrap.appendChild(label);
+    wrap.appendChild(resetBtn);
+    box.appendChild(wrap);
+  }
+
+  applyHeroUploader();
+  new MutationObserver(applyHeroUploader).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
