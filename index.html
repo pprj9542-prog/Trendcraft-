@@ -1576,7 +1576,7 @@
     });
     render();
   </script>
-  <!-- Paste right before </body> (leaves existing code & data untouched) -->
+  <!-- Upgraded Drop-in Homepage Hero Photo Editor -->
 <script>
 (function () {
   var HERO_KEY = 'trendcraft_hero_photo_override';
@@ -1595,6 +1595,12 @@
     return url;
   }
 
+  function isVisible(el) {
+    if (!el) return false;
+    var s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
+  }
+
   function isProductOrUiImg(img) {
     return !!img.closest(
       '#collection, .product-grid, .product-card, .card-img-wrap, ' +
@@ -1604,11 +1610,11 @@
   }
 
   function findHighlightsAnchor() {
-    var nodes = document.querySelectorAll('main p, main span, main strong, main div, section p, section span, section strong');
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (el.children.length > 0) continue;
-      if (/48[-\s]?hour dispatch|direct craft studio|instant upi/i.test((el.textContent || '').trim())) {
+    var els = document.querySelectorAll('p, span, strong, div, h3, h4');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.children.length > 0 || !isVisible(el)) continue;
+      if (/48[-\s]?hour|direct craft studio|instant upi/i.test((el.textContent || '').trim())) {
         return el;
       }
     }
@@ -1622,12 +1628,12 @@
     var anchor = findHighlightsAnchor();
     if (!anchor) return null;
 
-    var imgs = document.querySelectorAll('main img, section img');
+    var imgs = document.querySelectorAll('img');
     var best = null;
     var bestArea = 0;
     for (var i = 0; i < imgs.length; i++) {
       var img = imgs[i];
-      if (isProductOrUiImg(img)) continue;
+      if (isProductOrUiImg(img) || !isVisible(img)) continue;
       if (!(img.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
       var r = img.getBoundingClientRect();
       var area = r.width * r.height;
@@ -1639,13 +1645,26 @@
     return best;
   }
 
-  function findBannerSettingsForm() {
-    var forms = document.querySelectorAll('main form, section form');
+  function findSettingsContainer() {
+    // 1. Try any visible form first
+    var forms = document.querySelectorAll('form');
     for (var i = 0; i < forms.length; i++) {
-      var txt = (forms[i].textContent || '');
-      if (/top discount banner|banner message|checkout.*upi|merchant upi id/i.test(txt) &&
-          !/add new product|edit product/i.test(txt)) {
-        return forms[i];
+      var f = forms[i];
+      if (!isVisible(f)) continue;
+      var ft = f.textContent || '';
+      if (/discount banner|banner message|merchant upi|upi id|free shipping above/i.test(ft) &&
+          !/add new product|edit product|enter your.*password/i.test(ft)) {
+        return f;
+      }
+    }
+    // 2. Fallback: find visible heading inside Banner & Settings (works even without <form>)
+    var headings = document.querySelectorAll('h2, h3, h4');
+    for (var j = 0; j < headings.length; j++) {
+      var h = headings[j];
+      if (!isVisible(h)) continue;
+      var ht = (h.textContent || '').trim();
+      if (/top discount banner|discount banner|checkout\s*(&|and)?\s*upi/i.test(ht)) {
+        return h.closest('form, .panel, .card, section') || h.parentElement.parentElement;
       }
     }
     return null;
@@ -1680,15 +1699,14 @@
     reader.readAsDataURL(file);
   }
 
-  function injectSettingsCard(form) {
-    if (document.getElementById('tc-hero-settings-card')) return;
-
+  function injectCard(container) {
+    if (!container || document.getElementById('tc-hero-settings-card')) return;
     var saved = getSavedHero();
     draftUrl = saved;
 
     var card = document.createElement('div');
     card.id = 'tc-hero-settings-card';
-    card.style.cssText = 'padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid #e4e4e7;display:flex;flex-direction:column;gap:14px;';
+    card.style.cssText = 'background:#fff;padding:18px;margin-bottom:20px;border:1px solid #d4d4d8;border-radius:14px;display:flex;flex-direction:column;gap:14px;';
 
     var header = document.createElement('div');
     header.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;';
@@ -1705,14 +1723,10 @@
     header.appendChild(resetBtn);
 
     var grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;align-items:start;';
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;align-items:start;';
 
-    var prevWrap = document.createElement('div');
-    var prevLabel = document.createElement('div');
-    prevLabel.textContent = 'Live Preview';
-    prevLabel.style.cssText = 'font-size:12px;font-weight:600;color:#71717a;margin-bottom:6px;';
     var prevBox = document.createElement('div');
-    prevBox.style.cssText = 'aspect-ratio:16/10;border-radius:12px;overflow:hidden;border:1px solid #d4d4d8;background:#e5e3dd;display:flex;align-items:center;justify-content:center;font-size:12px;color:#71717a;';
+    prevBox.style.cssText = 'aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid #d4d4d8;background:#e5e3dd;display:flex;align-items:center;justify-content:center;font-size:12px;color:#71717a;';
     var prevImg = document.createElement('img');
     prevImg.alt = 'Hero banner preview';
     prevImg.setAttribute('referrerpolicy', 'no-referrer');
@@ -1723,11 +1737,9 @@
     emptyNote.style.display = saved ? 'none' : 'inline';
     prevBox.appendChild(prevImg);
     prevBox.appendChild(emptyNote);
-    prevWrap.appendChild(prevLabel);
-    prevWrap.appendChild(prevBox);
 
     var controls = document.createElement('div');
-    controls.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding-top:18px;';
+    controls.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
 
     var btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
@@ -1749,19 +1761,13 @@
     btnRow.appendChild(uploadLabel);
     btnRow.appendChild(saveBtn);
 
-    var urlWrap = document.createElement('div');
-    var urlLabel = document.createElement('label');
-    urlLabel.textContent = 'Or paste an image link (HTTPS / Google Drive)';
-    urlLabel.style.cssText = 'display:block;font-size:12px;font-weight:600;color:#3f3f46;margin-bottom:5px;';
     var urlInput = document.createElement('input');
     urlInput.type = 'text';
     urlInput.value = saved && saved.indexOf('data:') !== 0 ? saved : '';
     urlInput.placeholder = saved && saved.indexOf('data:') === 0
-      ? 'Uploaded photo attached — paste a link to replace it'
-      : 'https://example.com/hero-photo.jpg';
+      ? 'Uploaded photo attached — paste link to replace'
+      : 'Or paste HTTPS / Google Drive link';
     urlInput.style.cssText = 'width:100%;padding:9px 12px;font-size:13px;border:1px solid #cfd4dc;border-radius:8px;font-family:monospace;background:#fff;color:#18181b;';
-    urlWrap.appendChild(urlLabel);
-    urlWrap.appendChild(urlInput);
 
     var status = document.createElement('div');
     status.style.cssText = 'font-size:12px;font-weight:500;min-height:16px;';
@@ -1776,13 +1782,11 @@
         emptyNote.style.display = 'inline';
       }
     }
-
     function showStatus(text, ok) {
       status.textContent = text;
       status.style.color = ok ? '#065f46' : '#b91c1c';
     }
 
-    // Automatically compress & save when a photo is picked from the device
     fileInput.addEventListener('change', function () {
       var file = fileInput.files && fileInput.files[0];
       fileInput.value = '';
@@ -1791,18 +1795,16 @@
       compressHero(file, function (dataUrl) {
         draftUrl = dataUrl;
         urlInput.value = '';
-        urlInput.placeholder = 'Uploaded photo attached — paste a link to replace it';
+        urlInput.placeholder = 'Uploaded photo attached — paste link to replace';
         setPreview(dataUrl);
         try {
           localStorage.setItem(HERO_KEY, dataUrl);
           resetBtn.style.display = 'inline-block';
-          showStatus('Hero photo saved (' + Math.round((dataUrl.length * 0.75) / 1024) + ' KB) and live on your homepage.', true);
+          showStatus('Hero photo saved and live on your homepage.', true);
         } catch (e) {
-          showStatus('Storage is full — please try a smaller photo or paste a link.', false);
+          showStatus('Storage full — try a smaller photo or paste a link.', false);
         }
-      }, function (errMsg) {
-        showStatus(errMsg, false);
-      });
+      }, function (errMsg) { showStatus(errMsg, false); });
     });
 
     urlInput.addEventListener('input', function () {
@@ -1814,20 +1816,16 @@
 
     saveBtn.addEventListener('click', function () {
       var finalUrl = draftUrl || normalizeUrl(urlInput.value);
-      if (!finalUrl) {
-        showStatus('Upload a photo or paste a valid HTTPS/Google Drive link.', false);
-        return;
-      }
+      if (!finalUrl) return showStatus('Upload a photo or paste a valid link.', false);
       if (finalUrl.indexOf('data:image/') !== 0 && !/^https?:\/\//i.test(finalUrl)) {
-        showStatus('Link must start with https:// or be an uploaded photo.', false);
-        return;
+        return showStatus('Link must start with https:// or be an uploaded photo.', false);
       }
       try {
         localStorage.setItem(HERO_KEY, finalUrl);
         resetBtn.style.display = 'inline-block';
         showStatus('Hero photo saved and live on your homepage.', true);
       } catch (e) {
-        showStatus('Storage is full — please try a smaller photo or paste a link.', false);
+        showStatus('Storage full — try a smaller photo or paste a link.', false);
       }
     });
 
@@ -1835,20 +1833,20 @@
       try { localStorage.removeItem(HERO_KEY); } catch (e) {}
       draftUrl = '';
       urlInput.value = '';
-      urlInput.placeholder = 'https://example.com/hero-photo.jpg';
+      urlInput.placeholder = 'Or paste HTTPS / Google Drive link';
       resetBtn.style.display = 'none';
       setPreview('');
       showStatus('Default website hero photo restored.', true);
     });
 
     controls.appendChild(btnRow);
-    controls.appendChild(urlWrap);
+    controls.appendChild(urlInput);
     controls.appendChild(status);
-    grid.appendChild(prevWrap);
+    grid.appendChild(prevBox);
     grid.appendChild(controls);
     card.appendChild(header);
     card.appendChild(grid);
-    form.insertBefore(card, form.firstChild);
+    container.insertBefore(card, container.firstChild);
   }
 
   function syncAll() {
@@ -1864,12 +1862,18 @@
       heroImg.style.transform = 'none';
     }
 
-    var settingsForm = findBannerSettingsForm();
-    if (settingsForm) injectSettingsCard(settingsForm);
+    var container = findSettingsContainer();
+    if (container) injectCard(container);
   }
 
-  syncAll();
-  new MutationObserver(syncAll).observe(document.body, { childList: true, subtree: true });
+  function start() {
+    syncAll();
+    new MutationObserver(syncAll).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('click', function () { setTimeout(syncAll, 80); });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
 </script>
 </body>
