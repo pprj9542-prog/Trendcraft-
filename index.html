@@ -12,7 +12,6 @@
     :root {
       --bg: #EAECEF;
       --surface: #FFFFFF;
-      --surface-muted: #F3F4F6;
       --ink: #18181B;
       --ink-soft: #52525B;
       --ink-muted: #71717A;
@@ -94,7 +93,7 @@
     }
     .banner-close:hover { color: #fff; }
 
-    /* Header (3-Zone Top Bar) */
+    /* Header */
     .header {
       position: sticky;
       top: 0;
@@ -103,13 +102,7 @@
       backdrop-filter: blur(12px);
       border-bottom: 1px solid rgba(212, 212, 216, 0.8);
     }
-    .header-inner {
-      height: 64px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-    }
+    .header-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
     .brand {
       font-family: var(--font-display);
       font-size: 24px;
@@ -280,13 +273,7 @@
     .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
     /* Coupon Box */
-    .coupon-box {
-      background: #F5F6F8;
-      border: 1px solid var(--border-soft);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 14px;
-    }
+    .coupon-box { background: #F5F6F8; border: 1px solid var(--border-soft); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
     .coupon-label { font-size: 11.5px; font-weight: 600; color: var(--ink-soft); margin-bottom: 7px; display: block; }
     .coupon-row { display: flex; gap: 8px; }
     .coupon-row .input { text-transform: uppercase; font-family: var(--font-mono); font-size: 12.5px; padding: 8px 11px; min-height: 36px; }
@@ -307,6 +294,22 @@
     .coupon-hint button { background: none; border: 0; padding: 0; font-family: var(--font-mono); font-size: 11px; color: var(--accent); text-decoration: underline; margin: 0 3px; }
     .coupon-err { font-size: 11.5px; color: var(--danger); margin-top: 6px; }
     .discount-line { color: var(--success) !important; font-weight: 500; }
+
+    /* Upload Photo Area */
+    .upload-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .upload-preview {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: #F5F6F8;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .upload-preview img { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; background: #E6E8EC; border: 1px solid var(--border-soft); flex-shrink: 0; }
+    .upload-status { font-size: 12px; color: var(--success); font-weight: 500; }
+    .upload-note { font-size: 11.5px; color: var(--ink-muted); margin-top: 3px; }
 
     /* Craft Story */
     .story-card {
@@ -496,7 +499,7 @@
   <div id="toast" class="toast hidden no-print"></div>
 
   <script>
-    /* ---------- Inline SVG Studio Art ---------- */
+    /* ---------- Inline SVG Studio Art (Offline Fallback) ---------- */
     function makeArt(bg, accent, title, shape) {
       let art = '';
       if (shape === 'vase') {
@@ -531,13 +534,12 @@
       <rect x="562" y="266" width="74" height="28" rx="6" fill="#D6D2C9"/>
     </svg>`;
 
-    /* ---------- Storage Keys & Defaults ---------- */
     const KEYS = {
-      products: 'trendcraft_single_products_v2',
-      orders: 'trendcraft_single_orders_v2',
-      cart: 'trendcraft_single_cart_v2',
-      settings: 'trendcraft_single_settings_v2',
-      coupons: 'trendcraft_single_coupons_v2',
+      products: 'trendcraft_single_products_v3',
+      orders: 'trendcraft_single_orders_v3',
+      cart: 'trendcraft_single_cart_v3',
+      settings: 'trendcraft_single_settings_v3',
+      coupons: 'trendcraft_single_coupons_v3',
     };
 
     const DEFAULT_SETTINGS = {
@@ -569,7 +571,7 @@
 
     const INDIAN_STATES = ['Andhra Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Odisha','Punjab','Rajasthan','Tamil Nadu','Telangana','Uttar Pradesh','Uttarakhand','West Bengal','Chandigarh','Puducherry'];
 
-    /* ---------- State Helpers ---------- */
+    /* ---------- Storage Helpers (Quota-Safe) ---------- */
     function load(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
@@ -577,7 +579,13 @@
       } catch { return fallback; }
     }
     function save(key, val) {
-      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+        return true;
+      } catch (err) {
+        toast('Browser storage full! Try a smaller photo or delete old items.');
+        return false;
+      }
     }
 
     let state = {
@@ -596,6 +604,8 @@
       adminAuthed: sessionStorage.getItem('tc_admin_ok') === '1',
       adminTab: 'products',
       editingProductId: null,
+      uploadedPhotoData: '',
+      uploadedPhotoLabel: '',
       orderFilter: 'All',
       orderSearch: '',
       expandedOrderId: null,
@@ -604,7 +614,7 @@
       checkoutDraft: { name: '', phone: '', address: '', city: '', state: 'Maharashtra', pincode: '', utr: '', notes: '' },
     };
 
-    /* ---------- Utilities ---------- */
+    /* ---------- Utilities & Image Upload ---------- */
     function esc(str) {
       return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
@@ -616,7 +626,71 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(window._tcToast);
-      window._tcToast = setTimeout(() => el.classList.add('hidden'), 2600);
+      window._tcToast = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function normalizeImgUrl(raw) {
+      const u = String(raw || '').trim();
+      const m = u.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || u.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+      return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000` : u;
+    }
+
+    function handlePhotoUpload(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (!file.type.startsWith('image/')) return toast('Please choose a JPG, PNG, or WebP image file.');
+
+      const reader = new FileReader();
+      reader.onerror = () => toast('Could not read that image file.');
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => toast('Unsupported image format. Please use JPG, PNG, or WebP.');
+        img.onload = () => {
+          const attempts = [
+            { maxDim: 720, quality: 0.76 },
+            { maxDim: 580, quality: 0.62 },
+            { maxDim: 460, quality: 0.50 },
+          ];
+          let dataUrl = '';
+          for (const step of attempts) {
+            const scale = Math.min(1, step.maxDim / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            dataUrl = canvas.toDataURL('image/jpeg', step.quality);
+            if (dataUrl.length <= 220000) break;
+          }
+          state.uploadedPhotoData = dataUrl;
+          const kb = Math.round((dataUrl.length * 0.75) / 1024);
+          state.uploadedPhotoLabel = `Photo ready (${kb} KB) — click Add/Save Product to publish.`;
+          const urlInput = document.getElementById('pf-img');
+          if (urlInput) urlInput.value = '';
+          const prev = document.getElementById('pf-preview');
+          if (prev) prev.src = dataUrl;
+          const status = document.getElementById('pf-photo-status');
+          if (status) status.textContent = state.uploadedPhotoLabel;
+          toast(`Photo uploaded (${kb} KB)!`);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function onPhotoUrlInput(val) {
+      const clean = normalizeImgUrl(val);
+      if (clean) {
+        state.uploadedPhotoData = '';
+        state.uploadedPhotoLabel = '';
+        const status = document.getElementById('pf-photo-status');
+        if (status) status.textContent = '';
+        const prev = document.getElementById('pf-preview');
+        if (prev) prev.src = clean;
+      }
     }
 
     /* ---------- Coupon & Totals Engine ---------- */
@@ -650,11 +724,7 @@
     function applyCoupon(rawCode, fromBanner = false) {
       const code = String(rawCode !== undefined ? rawCode : state.couponDraft).trim().toUpperCase();
       state.couponError = '';
-      if (!code) {
-        state.couponError = 'Please enter a coupon code.';
-        refreshCouponUI();
-        return;
-      }
+      if (!code) { state.couponError = 'Please enter a coupon code.'; refreshCouponUI(); return; }
       const c = findCoupon(code);
       if (!c) {
         state.couponError = 'Invalid or inactive coupon code.';
@@ -836,7 +906,7 @@
         <button type="button" class="btn btn-primary" style="width:100%;min-height:46px;" onclick="closeCart();navigate('checkout');">Proceed to Checkout</button>`;
     }
 
-    /* ---------- Views ---------- */
+    /* ---------- Storefront View ---------- */
     function renderStore() {
       const cats = ['All', ...Array.from(new Set(state.products.map(p => p.category)))];
       const q = state.search.trim().toLowerCase();
@@ -915,7 +985,7 @@
         const pct = hasDisc ? Math.round(((p.compareAtPrice - p.price) / p.compareAtPrice) * 100) : 0;
         return `
           <article class="product-card">
-            <div class="product-img-wrap"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}" onerror="this.style.opacity='0.2'" /></div>
+            <div class="product-img-wrap"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}" onerror="this.style.opacity='0.25'" /></div>
             <div class="product-body">
               <div class="product-meta"><span class="cat">${esc(p.category)}</span> · ${p.inStock ? 'In stock' : '<span style="color:var(--danger);font-weight:600;">Sold out</span>'}</div>
               <h3 class="product-title">${esc(p.title)}</h3>
@@ -944,6 +1014,7 @@
       if (slot) slot.innerHTML = renderProductCards(list);
     }
 
+    /* ---------- Checkout & Confirmation Views ---------- */
     function renderCheckout() {
       if (state.cart.length === 0) {
         return `<div class="container section" style="text-align:center;max-width:520px;"><div class="card"><h2>Your bag is empty</h2><p style="color:var(--ink-soft);font-size:14px;">Add products before proceeding to checkout.</p><button type="button" class="btn btn-primary" onclick="navigate('store')">Browse Collection</button></div></div>`;
@@ -1138,6 +1209,7 @@
         </section>`;
     }
 
+    /* ---------- Admin Dashboard ---------- */
     function renderAdmin() {
       if (!state.adminAuthed) {
         return `
@@ -1145,7 +1217,7 @@
             <button type="button" class="btn btn-outline btn-sm" style="margin-bottom:18px;" onclick="navigate('store')">← Back to store</button>
             <form class="card" onsubmit="adminLogin(event)" style="text-align:center;">
               <h1 style="font-family:var(--font-display);font-size:28px;font-weight:500;margin:0 0 8px;">Admin Panel Sign In</h1>
-              <p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 22px;">Enter your password to manage products, orders, coupons, and the discount banner.</p>
+              <p style="font-size:13.5px;color:var(--ink-soft);margin:0 0 22px;">Enter your password to manage products, photos, orders, coupons, and the discount banner.</p>
               <input id="admin-pass-input" type="password" class="input" required placeholder="Admin password" style="margin-bottom:12px;" />
               <button type="submit" class="btn btn-primary" style="width:100%;">Unlock Admin Panel</button>
               <div id="admin-login-err"></div>
@@ -1157,6 +1229,9 @@
       const pending = state.orders.filter(o => o.status === 'Pending').length;
       const delivered = state.orders.filter(o => o.status === 'Delivered').length;
       const editing = state.editingProductId ? state.products.find(p => p.id === state.editingProductId) : null;
+      const defaultArt = makeArt('#E6E8EC', '#7A5427', 'Product', 'vase');
+      const currentPreviewSrc = state.uploadedPhotoData || editing?.imageUrl || defaultArt;
+      const urlInputVal = state.uploadedPhotoData ? '' : (editing && !editing.imageUrl.startsWith('data:image/') ? editing.imageUrl : '');
 
       return `
         <section class="container section">
@@ -1181,14 +1256,32 @@
             <form class="card" onsubmit="saveAdminProduct(event)" style="margin-bottom:24px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                 <h2 style="font-size:17px;margin:0;">${editing ? 'Edit Product' : 'Add New Product'}</h2>
-                ${editing ? `<button type="button" class="btn btn-outline btn-sm" onclick="state.editingProductId=null;render();">Cancel edit</button>` : ''}
+                ${editing ? `<button type="button" class="btn btn-outline btn-sm" onclick="state.editingProductId=null;state.uploadedPhotoData='';state.uploadedPhotoLabel='';render();">Cancel edit</button>` : ''}
               </div>
               <div class="grid-2">
                 <div class="field"><label>Title *</label><input id="pf-title" class="input" required value="${esc(editing?.title || '')}" placeholder="Handwoven Table Runner" /></div>
                 <div class="field"><label>Category *</label><input id="pf-cat" class="input" required value="${esc(editing?.category || 'Homeware')}" placeholder="Homeware" /></div>
                 <div class="field"><label>Price (₹) *</label><input id="pf-price" type="number" min="1" class="input mono" required value="${editing ? editing.price : 1299}" /></div>
                 <div class="field"><label>MRP / Compare-at Price (₹)</label><input id="pf-mrp" type="number" min="0" class="input mono" value="${editing?.compareAtPrice || ''}" placeholder="Optional" /></div>
-                <div class="field span-2"><label>Photo URL *</label><input id="pf-img" class="input mono" required value="${esc(editing?.imageUrl || makeArt('#E6E8EC', '#7A5427', 'Product', 'vase'))}" placeholder="https://..." /></div>
+
+                <div class="field span-2">
+                  <label>Product Photo (Upload from Device or Paste URL) *</label>
+                  <div class="upload-row">
+                    <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                      Upload Photo
+                      <input type="file" accept="image/*" style="display:none;" onchange="handlePhotoUpload(this)" />
+                    </label>
+                    <input id="pf-img" class="input mono" style="flex:1;min-width:220px;" value="${esc(urlInputVal)}" placeholder="Or paste HTTPS / Google Drive photo URL" oninput="onPhotoUrlInput(this.value)" />
+                  </div>
+                  <div class="upload-preview">
+                    <img id="pf-preview" src="${esc(currentPreviewSrc)}" alt="Product preview" onerror="this.style.opacity='0.3'" />
+                    <div>
+                      <div id="pf-photo-status" class="upload-status">${esc(state.uploadedPhotoLabel)}</div>
+                      <div class="upload-note">Supports JPG, PNG, and WebP photos. Uploaded images are automatically resized and optimized so they appear immediately on the storefront.</div>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="field span-2"><label>Description *</label><textarea id="pf-desc" class="textarea" rows="2" required placeholder="Short product description…">${esc(editing?.description || '')}</textarea></div>
               </div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;">
@@ -1208,7 +1301,7 @@
                       <td class="mono">${inr(p.price)}</td>
                       <td>${p.inStock ? 'In stock' : 'Sold out'}</td>
                       <td style="text-align:right;white-space:nowrap;">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="state.editingProductId='${esc(p.id)}';render();window.scrollTo({top:0,behavior:'smooth'});">Edit</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="startEditProduct('${esc(p.id)}')">Edit</button>
                         <button type="button" class="btn btn-danger btn-sm" onclick="deleteProduct('${esc(p.id)}')">Delete</button>
                       </td>
                     </tr>`).join('')}
@@ -1352,27 +1445,42 @@
         document.getElementById('admin-login-err').innerHTML = '<div class="alert alert-error">Incorrect password. Default is trendcraft2026.</div>';
       }
     }
+    function startEditProduct(id) {
+      state.editingProductId = id;
+      state.uploadedPhotoData = '';
+      state.uploadedPhotoLabel = '';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     function saveAdminProduct(e) {
       e.preventDefault();
+      const existing = state.editingProductId ? state.products.find(p => p.id === state.editingProductId) : null;
+      const typedUrl = normalizeImgUrl(document.getElementById('pf-img').value);
+      const finalImg = state.uploadedPhotoData || typedUrl || existing?.imageUrl || makeArt('#E6E8EC', '#7A5427', 'Product', 'vase');
+
       const obj = {
         id: state.editingProductId || 'prod_' + Date.now(),
         title: document.getElementById('pf-title').value.trim(),
         category: document.getElementById('pf-cat').value.trim(),
         price: Math.max(1, Math.round(Number(document.getElementById('pf-price').value))),
         compareAtPrice: Number(document.getElementById('pf-mrp').value) || null,
-        imageUrl: document.getElementById('pf-img').value.trim(),
+        imageUrl: finalImg,
         description: document.getElementById('pf-desc').value.trim(),
         inStock: document.getElementById('pf-stock').checked,
       };
-      if (state.editingProductId) {
-        state.products = state.products.map(p => p.id === state.editingProductId ? obj : p);
-        toast('Product updated.');
-      } else {
-        state.products.unshift(obj);
-        toast('Product added to store.');
+      const prevProducts = state.products;
+      state.products = state.editingProductId
+        ? state.products.map(p => p.id === state.editingProductId ? obj : p)
+        : [obj, ...state.products];
+
+      if (!save(KEYS.products, state.products)) {
+        state.products = prevProducts;
+        return;
       }
+      toast(state.editingProductId ? 'Product updated on store!' : 'Product added to store!');
       state.editingProductId = null;
-      save(KEYS.products, state.products);
+      state.uploadedPhotoData = '';
+      state.uploadedPhotoLabel = '';
       render();
     }
     function deleteProduct(id) {
