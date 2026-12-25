@@ -1576,7 +1576,7 @@
     });
     render();
   </script>
-  <!-- Upgraded Drop-in Homepage Hero Photo Editor -->
+  <!-- Homepage Hero Photo Editor (fixed for .hero-media SVG & saveAdminSettings form) -->
 <script>
 (function () {
   var HERO_KEY = 'trendcraft_hero_photo_override';
@@ -1595,79 +1595,25 @@
     return url;
   }
 
-  function isVisible(el) {
-    if (!el) return false;
-    var s = getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
-  }
-
-  function isProductOrUiImg(img) {
-    return !!img.closest(
-      '#collection, .product-grid, .product-card, .card-img-wrap, ' +
-      'header, nav, footer, .modal, .modal-backdrop, .drawer, .backdrop, ' +
-      '.cart-item, .mini-thumb, table, #tc-hero-settings-card'
-    );
-  }
-
-  function findHighlightsAnchor() {
-    var els = document.querySelectorAll('p, span, strong, div, h3, h4');
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i];
-      if (el.children.length > 0 || !isVisible(el)) continue;
-      if (/48[-\s]?hour|direct craft studio|instant upi/i.test((el.textContent || '').trim())) {
-        return el;
-      }
-    }
-    return null;
-  }
-
-  function findWebsiteHeroImg() {
-    var direct = document.querySelector('#hero-img, .hero-media img, .hero img');
-    if (direct && !isProductOrUiImg(direct)) return direct;
-
-    var anchor = findHighlightsAnchor();
-    if (!anchor) return null;
-
-    var imgs = document.querySelectorAll('img');
-    var best = null;
-    var bestArea = 0;
-    for (var i = 0; i < imgs.length; i++) {
-      var img = imgs[i];
-      if (isProductOrUiImg(img) || !isVisible(img)) continue;
-      if (!(img.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      var r = img.getBoundingClientRect();
-      var area = r.width * r.height;
-      if (r.width >= 150 && area >= bestArea) {
-        best = img;
-        bestArea = area;
-      }
-    }
-    return best;
-  }
-
-  function findSettingsContainer() {
-    // 1. Try any visible form first
-    var forms = document.querySelectorAll('form');
-    for (var i = 0; i < forms.length; i++) {
-      var f = forms[i];
-      if (!isVisible(f)) continue;
-      var ft = f.textContent || '';
-      if (/discount banner|banner message|merchant upi|upi id|free shipping above/i.test(ft) &&
-          !/add new product|edit product|enter your.*password/i.test(ft)) {
-        return f;
-      }
-    }
-    // 2. Fallback: find visible heading inside Banner & Settings (works even without <form>)
-    var headings = document.querySelectorAll('h2, h3, h4');
-    for (var j = 0; j < headings.length; j++) {
-      var h = headings[j];
-      if (!isVisible(h)) continue;
-      var ht = (h.textContent || '').trim();
-      if (/top discount banner|discount banner|checkout\s*(&|and)?\s*upi/i.test(ht)) {
-        return h.closest('form, .panel, .card, section') || h.parentElement.parentElement;
-      }
-    }
-    return null;
+  function applyHeroPhoto() {
+    var heroBox = document.querySelector('.hero-media');
+    if (!heroBox) return;
+    var saved = getSavedHero();
+    if (!saved) return;
+    var existing = heroBox.querySelector('img#tc-custom-hero-img');
+    if (existing && existing.getAttribute('src') === saved) return;
+    heroBox.style.position = 'relative';
+    heroBox.innerHTML = '';
+    var img = document.createElement('img');
+    img.id = 'tc-custom-hero-img';
+    img.alt = 'TrendCraft curated collection';
+    img.setAttribute('referrerpolicy', 'no-referrer');
+    img.src = saved;
+    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;';
+    img.onerror = function () {
+      try { localStorage.removeItem(HERO_KEY); } catch (e) {}
+    };
+    heroBox.appendChild(img);
   }
 
   function compressHero(file, cb, onErr) {
@@ -1699,41 +1645,44 @@
     reader.readAsDataURL(file);
   }
 
-  function injectCard(container) {
-    if (!container || document.getElementById('tc-hero-settings-card')) return;
+  function injectSettingsCard() {
+    var form = document.querySelector('form[onsubmit="saveAdminSettings(event)"]');
+    if (!form || document.getElementById('tc-hero-settings-card')) return;
+
     var saved = getSavedHero();
     draftUrl = saved;
 
     var card = document.createElement('div');
     card.id = 'tc-hero-settings-card';
-    card.style.cssText = 'background:#fff;padding:18px;margin-bottom:20px;border:1px solid #d4d4d8;border-radius:14px;display:flex;flex-direction:column;gap:14px;';
+    card.style.cssText = 'padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid #e4e4e7;display:flex;flex-direction:column;gap:14px;';
 
     var header = document.createElement('div');
     header.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;';
     header.innerHTML =
       '<div>' +
-        '<h2 style="font-size:18px;font-weight:600;color:#18181b;margin:0;">Homepage Hero Photo</h2>' +
-        '<p style="font-size:13px;color:#71717a;margin:3px 0 0;">Change the main website photo above the Free Shipping strip.</p>' +
+        '<h2 style="font-size:18px;margin:0 0 4px;">Homepage Hero Photo</h2>' +
+        '<p style="font-size:13px;color:var(--ink-soft,#71717a);margin:0;">Replace the main website photo above the Free Shipping strip.</p>' +
       '</div>';
 
     var resetBtn = document.createElement('button');
     resetBtn.type = 'button';
+    resetBtn.className = 'btn btn-outline btn-sm';
     resetBtn.textContent = 'Reset to Default';
-    resetBtn.style.cssText = 'padding:7px 12px;font-size:12px;font-weight:600;background:#fff;color:#3f3f46;border:1px solid #d4d4d8;border-radius:8px;cursor:pointer;display:' + (saved ? 'inline-block' : 'none') + ';';
+    resetBtn.style.display = saved ? 'inline-flex' : 'none';
     header.appendChild(resetBtn);
 
     var grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;align-items:start;';
 
     var prevBox = document.createElement('div');
-    prevBox.style.cssText = 'aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid #d4d4d8;background:#e5e3dd;display:flex;align-items:center;justify-content:center;font-size:12px;color:#71717a;';
+    prevBox.style.cssText = 'aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid #d4d4d8;background:#e5e3dd;display:flex;align-items:center;justify-content:center;font-size:12px;color:#71717a;position:relative;';
     var prevImg = document.createElement('img');
     prevImg.alt = 'Hero banner preview';
     prevImg.setAttribute('referrerpolicy', 'no-referrer');
     prevImg.style.cssText = 'width:100%;height:100%;object-fit:cover;display:' + (saved ? 'block' : 'none') + ';';
     if (saved) prevImg.src = saved;
     var emptyNote = document.createElement('span');
-    emptyNote.textContent = 'Using default website hero photo';
+    emptyNote.textContent = 'Using default website hero graphic';
     emptyNote.style.display = saved ? 'none' : 'inline';
     prevBox.appendChild(prevImg);
     prevBox.appendChild(emptyNote);
@@ -1745,8 +1694,9 @@
     btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
 
     var uploadLabel = document.createElement('label');
+    uploadLabel.className = 'btn btn-primary btn-sm';
+    uploadLabel.style.cursor = 'pointer';
     uploadLabel.textContent = 'Change Hero Photo';
-    uploadLabel.style.cssText = 'padding:9px 14px;font-size:12.5px;font-weight:600;background:#18181b;color:#fff;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;';
     var fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*';
@@ -1755,19 +1705,19 @@
 
     var saveBtn = document.createElement('button');
     saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-outline btn-sm';
     saveBtn.textContent = 'Save Hero Photo';
-    saveBtn.style.cssText = 'padding:9px 14px;font-size:12.5px;font-weight:600;background:#fff;color:#18181b;border:1px solid #d4d4d8;border-radius:8px;cursor:pointer;';
 
     btnRow.appendChild(uploadLabel);
     btnRow.appendChild(saveBtn);
 
     var urlInput = document.createElement('input');
     urlInput.type = 'text';
+    urlInput.className = 'input mono';
     urlInput.value = saved && saved.indexOf('data:') !== 0 ? saved : '';
     urlInput.placeholder = saved && saved.indexOf('data:') === 0
       ? 'Uploaded photo attached — paste link to replace'
       : 'Or paste HTTPS / Google Drive link';
-    urlInput.style.cssText = 'width:100%;padding:9px 12px;font-size:13px;border:1px solid #cfd4dc;border-radius:8px;font-family:monospace;background:#fff;color:#18181b;';
 
     var status = document.createElement('div');
     status.style.cssText = 'font-size:12px;font-weight:500;min-height:16px;';
@@ -1799,8 +1749,8 @@
         setPreview(dataUrl);
         try {
           localStorage.setItem(HERO_KEY, dataUrl);
-          resetBtn.style.display = 'inline-block';
-          showStatus('Hero photo saved and live on your homepage.', true);
+          resetBtn.style.display = 'inline-flex';
+          showStatus('Hero photo saved! Return to Store to see it live.', true);
         } catch (e) {
           showStatus('Storage full — try a smaller photo or paste a link.', false);
         }
@@ -1822,8 +1772,8 @@
       }
       try {
         localStorage.setItem(HERO_KEY, finalUrl);
-        resetBtn.style.display = 'inline-block';
-        showStatus('Hero photo saved and live on your homepage.', true);
+        resetBtn.style.display = 'inline-flex';
+        showStatus('Hero photo saved! Return to Store to see it live.', true);
       } catch (e) {
         showStatus('Storage full — try a smaller photo or paste a link.', false);
       }
@@ -1836,7 +1786,7 @@
       urlInput.placeholder = 'Or paste HTTPS / Google Drive link';
       resetBtn.style.display = 'none';
       setPreview('');
-      showStatus('Default website hero photo restored.', true);
+      showStatus('Default hero graphic restored.', true);
     });
 
     controls.appendChild(btnRow);
@@ -1846,24 +1796,12 @@
     grid.appendChild(controls);
     card.appendChild(header);
     card.appendChild(grid);
-    container.insertBefore(card, container.firstChild);
+    form.insertBefore(card, form.firstChild);
   }
 
   function syncAll() {
-    var oldFloaters = document.querySelectorAll('.tc-hero-uploader');
-    for (var i = 0; i < oldFloaters.length; i++) oldFloaters[i].remove();
-
-    var saved = getSavedHero();
-    var heroImg = findWebsiteHeroImg();
-    if (heroImg && saved && heroImg.getAttribute('src') !== saved) {
-      heroImg.setAttribute('src', saved);
-      heroImg.style.objectFit = 'cover';
-      heroImg.style.objectPosition = 'center';
-      heroImg.style.transform = 'none';
-    }
-
-    var container = findSettingsContainer();
-    if (container) injectCard(container);
+    applyHeroPhoto();
+    injectSettingsCard();
   }
 
   function start() {
